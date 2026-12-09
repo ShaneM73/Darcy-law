@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Darcy's Law in 3D</title>
+<meta name="claude:search" content="An interactive 3D model of Darcy's sand-column experiment that explains groundwater flow through porous media. Drag to orbit a glass column of sand between two water tanks, with piezometer tubes showing the falling hydraulic head. A switch sets horizontal, downward or upward vertical flow, with pressure head and the quick-sand condition, plus a glossary defining every symbol. Sliders change hydraulic conductivity, head difference, length, diameter and porosity, and the page recomputes discharge, Darcy flux, seepage velocity, travel time and Reynolds number live.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clear lab explainer, confident, a bit of field-geology warmth
+   IDEA: Henry Darcy's 1856 sand-filter column, rebuilt on a lab bench
+   PICTURE: orbitable 3D column, tanks, piezometers, moving water particles
+   COLOUR and TYPE: groundwater blue dominant, sand ochre support, signal pink accent; Archivo
+   LAYOUT: deep title band, big 3D stage + control panel, then notes band */
+:root{color-scheme:light dark;--bg:light-dark(#eaf1f6,#06131f);--ink:light-dark(#0b1d2c,#e3eef6);--mute:light-dark(#4c6274,#93aabb);--panel:light-dark(#ffffff,#0d2133);--line:light-dark(#cfdce6,#1d3a52);--deep:#0b2b45;--water:#2f8fd6;--sand:#d4a24c;--acc:#e8336d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.fig{position:relative;min-height:340px}.fig>svg,.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+h1,h2,h3{line-height:1.05;text-wrap:balance;margin:0}
+sup{font-size:.7em}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--deep);color:#eaf4fb;padding-bottom:clamp(20px,3vw,36px)}
+.top h1{font-size:clamp(30px,4.4vw,50px);font-weight:800;max-width:20ch}
+.top p{max-width:64ch;margin:.7em 0 0;color:#b9d2e4}
+.top a{color:#9fd0f5;white-space:nowrap}
+.eqbig{font-size:clamp(20px,2.6vw,28px);font-weight:600;margin-top:.8em;color:#fff}
+.eqbig i{font-style:normal;color:var(--sand)}
+</style>
+<header class="band top">
+  <h1>Water through sand: Darcy's law in 3D</h1>
+  <p>Flow through a porous material rises with how permeable it is and how steeply the head falls along it. Change the column below and watch the piezometers, the particles and the numbers respond. <a href="#symbols">What each symbol means</a> · <a href="k-explorer.html">What sets K? (3D)</a></p>
+  <div class="eqbig">Q = <i>K</i> · A · Δh / L</div>
+</header>
+
+<style>
+.wrap{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:20px;padding:20px max(5vw,16px) 8px;max-width:1400px;margin:auto}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.stage{background:linear-gradient(180deg,light-dark(#dfeaf2,#0a1c2c),light-dark(#f4f8fb,#071624));border:1px solid var(--line);border-radius:14px;overflow:hidden}
+#fig{height:min(70vh,620px);min-height:380px;cursor:grab}
+#fig:active{cursor:grabbing}
+.lab{position:absolute;transform:translate(-50%,-50%);font-weight:600;font-size:14px;padding:2px 8px;border-radius:6px;background:light-dark(#ffffffd9,#0b1d2cd9);border:1px solid var(--line);pointer-events:none;white-space:nowrap}
+.lab.a{color:var(--acc)}
+.hint,.speed{position:absolute;left:12px;font-size:13px;color:var(--mute);background:light-dark(#ffffffcc,#06131fcc);padding:4px 10px;border-radius:999px}
+.hint{bottom:12px}.speed{top:12px}
+.reset{position:absolute;right:12px;bottom:12px;font:inherit;font-size:14px;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute)}
+</style>
+<main class="wrap">
+<section class="stage">
+  <div class="fig" id="fig">
+    <div class="load" id="load">Loading the 3D lab bench…</div>
+    <canvas id="c"></canvas>
+    <div class="lab" id="lh1">h₁</div><div class="lab" id="lh2">h₂</div>
+    <div class="lab a" id="ldh">Δh</div><div class="lab" id="lL">L</div><div class="lab" id="lQ">Q →</div>
+    <div class="speed" id="speed"></div>
+    <div class="hint">Drag to orbit · scroll or pinch to zoom · column width not to scale</div>
+    <button class="reset" id="reset" type="button">Reset view</button>
+  </div>
+</section>
+
+<style>
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 18px 8px}
+.panel h2{font-size:20px;margin-bottom:12px}
+.ctl{margin-bottom:14px}
+.ctl label{display:flex;justify-content:space-between;gap:8px;font-weight:600;font-size:15px}
+.ctl label span{font-weight:400;color:var(--mute);white-space:nowrap}
+input[type=range]{width:100%;height:32px;accent-color:var(--water)}
+select{width:100%;font:inherit;font-size:16px;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-top:4px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.res{border-top:1px solid var(--line);margin-top:6px;padding-top:12px}
+.big{font-size:clamp(26px,3vw,34px);font-weight:800;color:var(--water);line-height:1.1}
+.sub{color:var(--mute);font-size:14px;margin-bottom:10px}
+.calc{font-size:14px;background:var(--bg);border-radius:8px;padding:8px 10px;margin-bottom:10px;overflow-wrap:anywhere}
+.rows{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:15px;margin:0}
+.rows dt{color:var(--mute)}.rows dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.warn{margin:10px 0;font-size:14px;padding:8px 10px;border-radius:8px;border-left:4px solid var(--acc);background:light-dark(#fde8ef,#2a0f1a)}
+.ok{border-left-color:var(--water);background:light-dark(#e6f2fb,#0b2236)}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:6px;background:var(--bg);padding:4px;border-radius:10px}
+.seg button{font:inherit;font-size:14px;font-weight:600;min-height:44px;border:0;border-radius:7px;background:transparent;color:var(--mute);cursor:pointer}
+.seg button[aria-checked=true]{background:var(--water);color:#fff}
+.mnote{margin:6px 0 0;font-size:14px;color:var(--mute)}
+.vert{display:none}.isv .vert{display:contents}
+</style>
+<aside class="panel" id="panel">
+  <h2>Set up the column</h2>
+  <div class="ctl"><label id="ol">Flow direction</label>
+    <div class="seg" role="radiogroup" aria-labelledby="ol" id="mode">
+      <button type="button" role="radio" data-m="h">Horizontal →</button>
+      <button type="button" role="radio" data-m="down">Vertical ↓</button>
+      <button type="button" role="radio" data-m="up">Vertical ↑</button>
+    </div>
+    <p class="mnote" id="mnote"></p></div>
+  <div class="ctl"><label for="mat">Porous material</label>
+    <select id="mat"></select></div>
+  <div class="ctl"><label for="k">Hydraulic conductivity K <span id="kv"></span></label>
+    <input type="range" id="k" min="-11" max="0" step="0.1"></div>
+  <div class="ctl"><label for="dh">Head difference Δh <span id="dhv"></span></label>
+    <input type="range" id="dh" min="0.01" max="1.5" step="0.01" value="0.5"></div>
+  <div class="ctl"><label for="L">Column length L <span id="Lv"></span></label>
+    <input type="range" id="L" min="0.2" max="2" step="0.05" value="1"></div>
+  <div class="ctl"><label for="D">Column diameter <span id="Dv"></span></label>
+    <input type="range" id="D" min="5" max="50" step="1" value="20"></div>
+  <div class="ctl"><label for="n">Effective porosity nₑ <span id="nv"></span></label>
+    <input type="range" id="n" min="0.01" max="0.45" step="0.01"></div>
+
+  <div class="res">
+    <div class="sub">Discharge through the column</div>
+    <div class="big" id="Qv"></div>
+    <div class="calc" id="calc"></div>
+    <dl class="rows">
+      <dt>Hydraulic gradient i = Δh/L</dt><dd id="iv"></dd>
+      <dt>Darcy flux q = K·i</dt><dd id="qv"></dd>
+      <dt>Seepage velocity v = q/nₑ</dt><dd id="vv"></dd>
+      <dt>Time for water to cross L</dt><dd id="tv"></dd>
+      <dt>Grain size d₁₀ (Hazen est.)</dt><dd id="dv"></dd>
+      <dt>Reynolds number q·d/ν</dt><dd id="rv"></dd>
+      <div class="vert"><dt>Pressure head, top of sand</dt><dd id="pt"></dd>
+      <dt>Pressure head, bottom of sand</dt><dd id="pb"></dd>
+      <dt>Critical gradient (Gₛ−1)(1−n)</dt><dd id="ic"></dd></div>
+    </dl>
+    <div class="warn ok" id="re"></div>
+    <div class="warn" id="qk" hidden></div>
+  </div>
+</aside>
+</main>
+
+<style>
+.gloss{max-width:1400px;margin:auto;padding:28px max(5vw,16px) 0}
+.gloss h2{font-size:clamp(24px,2.6vw,32px);margin-bottom:6px}
+.gloss>p{color:var(--mute);margin:0 0 14px;max-width:70ch}
+.gloss a{color:var(--water);font-weight:600}
+.tw{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600;background:var(--bg)}
+tr:last-child td{border-bottom:0}
+td:first-child{font-weight:800;font-size:18px;color:var(--water);white-space:nowrap}
+td:nth-child(3){white-space:nowrap;color:var(--mute)}
+td:nth-child(2){font-weight:600}
+.grp-row td{background:var(--bg);font-size:13px;font-weight:600;color:var(--mute);padding:6px 14px}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 14px;padding-inline-start:calc(14px + 6.5em);text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;white-space:normal;font-size:13px;font-weight:600;color:var(--mute)}.stack td:empty{display:none}.stack td:first-child{padding-inline-start:14px;font-size:20px}.stack td:first-child::before{content:none}.stack .grp-row{display:block;padding:0}.stack .grp-row td{padding-inline-start:14px}.stack .grp-row td::before{content:none}}
+</style>
+<section class="gloss" id="symbols">
+  <h2>What each symbol means</h2>
+  <p>Every quantity used in the app, with its units. K is the hardest to pin down, so it has its own 3D explorer: <a href="k-explorer.html">What sets K? →</a></p>
+  <div class="tw"><table class="stack">
+    <thead><tr><th>Symbol</th><th>Name</th><th>Units</th><th>What it means</th></tr></thead>
+    <tbody>
+      <tr class="grp-row"><td colspan="4">Darcy's law: Q = K · A · Δh / L</td></tr>
+      <tr><td>Q</td><td>Discharge</td><td>m³/s</td><td>Volume of water passing through the column each second. This is the big blue result.</td></tr>
+      <tr><td>K</td><td>Hydraulic conductivity</td><td>m/s</td><td>How easily the material passes water: the Darcy flux at a gradient of 1. It combines the sediment's permeability k with the fluid's properties, K = kρg/μ. Natural values span more than 11 orders of magnitude. <a href="k-explorer.html">Explore K in 3D</a>.</td></tr>
+      <tr><td>A</td><td>Cross-sectional area</td><td>m²</td><td>Area the water crosses, measured perpendicular to flow, grains included. For this cylindrical column A = πD²/4. Doubling A doubles Q but leaves the water's speed unchanged.</td></tr>
+      <tr><td>Δh</td><td>Head difference</td><td>m</td><td>Drop in total head from inlet to outlet: h₁ − h₂. This is what drives the flow.</td></tr>
+      <tr><td>L</td><td>Flow length</td><td>m</td><td>Distance through the porous material over which the head drops.</td></tr>
+      <tr><td>D</td><td>Column diameter</td><td>m</td><td>Sets A. Drawn wider than scale in the 3D view so the grains stay visible.</td></tr>
+      <tr class="grp-row"><td colspan="4">Derived quantities</td></tr>
+      <tr><td>i</td><td>Hydraulic gradient</td><td>–</td><td>Δh / L, the slope of the dashed head line through the piezometers. Dimensionless (m per m).</td></tr>
+      <tr><td>q</td><td>Darcy flux (specific discharge)</td><td>m/s</td><td>Q / A = K·i. Flow averaged over the whole cross-section as if the grains weren't there, so it isn't the water's real speed.</td></tr>
+      <tr><td>nₑ</td><td>Effective porosity</td><td>–</td><td>Fraction of the volume made of connected pores that water can move through. Lower than total porosity, especially in clays.</td></tr>
+      <tr><td>v</td><td>Seepage (linear) velocity</td><td>m/s</td><td>q / nₑ, the average speed of water in the pores. The particles move at this speed, time-lapsed. Use it for travel times and contaminant arrival.</td></tr>
+      <tr class="grp-row"><td colspan="4">Heads (vertical modes)</td></tr>
+      <tr><td>h</td><td>Total (hydraulic) head</td><td>m</td><td>h = z + ψ, the level water rises to in a piezometer. Water always flows from high h to low h.</td></tr>
+      <tr><td>z</td><td>Elevation head</td><td>m</td><td>Height above the datum: the column axis in horizontal mode, the bottom of the sand in vertical modes.</td></tr>
+      <tr><td>ψ</td><td>Pressure head</td><td>m</td><td>p / ρg, the height of water the local pore pressure could hold up. Shown as "pressure head" at the top and bottom of the sand.</td></tr>
+      <tr><td>h₁, h₂</td><td>Inlet and outlet heads</td><td>m</td><td>Tank water levels that fix the head at each end of the column.</td></tr>
+      <tr class="grp-row"><td colspan="4">Validity checks</td></tr>
+      <tr><td>d₁₀</td><td>Effective grain size</td><td>m</td><td>Diameter that 10% of the sediment by mass is finer than. Estimated here from K with Hazen's rule, K ≈ 100·d₁₀² (K in cm/s, d in cm).</td></tr>
+      <tr><td>Re</td><td>Grain Reynolds number</td><td>–</td><td>q·d / ν, with ν ≈ 1.0×10⁻⁶ m²/s for water. Ratio of inertial to viscous forces. Darcy's law holds for Re below about 1–10.</td></tr>
+      <tr><td>i<sub>c</sub></td><td>Critical gradient</td><td>–</td><td>(Gₛ − 1)(1 − n), with Gₛ ≈ 2.65 for quartz grains. An upward gradient at or above this makes sand quick.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<script>for(const c of document.querySelectorAll('.stack td')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}</script>
+
+<style>
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:22px;max-width:1400px;margin:auto}
+.notes h3{font-size:18px;margin-bottom:6px}
+.notes p{margin:0;color:var(--mute)}
+.notes b{color:var(--ink)}
+</style>
+<section class="band notes">
+  <div><h3>The head falls in a straight line</h3><p>Each glass piezometer shows the <b>hydraulic head</b> at its point. In a uniform column the levels sit on one straight, dashed line from h₁ to h₂. Its slope is the gradient that drives the flow.</p></div>
+  <div><h3>K covers 11 orders of magnitude</h3><p>Switch from gravel to clay and the discharge falls by a factor of about 10 million with the same gradient. That's why <b>K</b> usually matters most in a groundwater study.</p></div>
+  <div><h3>Flux is not speed</h3><p>q spreads the flow over the whole cross-section, grains included. Water only moves through connected pores, so the particles travel at <b>v = q/nₑ</b>, which is faster. Lower porosity makes them faster still.</p></div>
+  <div><h3>Vertical flow: gravity counts</h3><p>Total head is <b>h = z + p/ρg</b>, elevation plus pressure head. In a vertical column, water falling through sand with the same pressure at both ends still has a gradient of 1. That's why soils drain under their own weight. Pushing water upward works against gravity, and once i reaches the critical gradient the sand loses its strength and turns quick.</p></div>
+  <div><h3>Where Darcy stops working</h3><p>Darcy's law assumes slow, laminar flow. When the grain-scale Reynolds number goes above about 1–10, as in coarse gravel under steep gradients, inertia adds resistance and the straight-line law no longer holds.</p></div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const MATS=[
+ {id:'gravel',name:'Gravel',k:-1.5,n:.25,col:0x8f8577},
+ {id:'csand',name:'Coarse sand',k:-3,n:.30,col:0xc99f58},
+ {id:'fsand',name:'Fine sand',k:-4,n:.33,col:0xdcbc7c},
+ {id:'silty',name:'Silty sand',k:-5.5,n:.25,col:0xb79f7a},
+ {id:'silt',name:'Silt',k:-7,n:.18,col:0x9d8b73},
+ {id:'clay',name:'Clay',k:-9,n:.05,col:0x8c6a54},
+ {id:'custom',name:'Custom K',k:null,n:null,col:0xc4a46e}];
+const $=id=>document.getElementById(id);
+const S=4, H2=0.35, POND=0.3, NU=1e-6, GS=2.65;
+const st={mode:'h',mat:'fsand',k:-4,dh:.5,L:1,D:.2,n:.33};
+const NOTES={h:'Water moves sideways from the high tank to the low one. Datum: column axis.',
+ down:'Darcy’s own 1856 set-up: ponded water on top, outflow at the bottom. Datum: bottom of the sand.',
+ up:'Water is pushed up from a raised side tank and overflows at the top. Datum: bottom of the sand.'};
+$('mat').innerHTML=MATS.map(m=>`<option value="${m.id}">${m.name}</option>`).join('');
+
+function sci(x,p=2){if(!isFinite(x))return'–';if(x===0)return'0';const a=Math.abs(x);
+ if(a>=.01&&a<10000)return(+x.toPrecision(p+1)).toLocaleString();
+ const [m,e]=x.toExponential(p).split('e');return`${m}×10<sup>${+e}</sup>`}
+function fQ(Q){const l=Q*1000;
+ if(l>=.1)return sci(l)+' L/s';if(l*60>=.1)return sci(l*60)+' L/min';
+ if(l*86400>=.1)return sci(l*86400)+' L/day';return sci(l*86400*1000)+' mL/day'}
+function fT(t){if(t<120)return sci(t)+' s';if(t<7200)return sci(t/60)+' min';if(t<172800)return sci(t/3600)+' h';
+ if(t<3.156e7*2)return sci(t/86400)+' days';return sci(t/3.156e7)+' years'}
+function fLen(d){if(d>=1e-3)return sci(d*1000)+' mm';return sci(d*1e6)+' µm'}
+
+function calc(){const K=10**st.k,A=Math.PI*st.D*st.D/4,i=st.dh/st.L,q=K*i,Q=q*A,v=q/st.n,
+ d=Math.sqrt(K)*0.01,Re=q*d/NU,top=st.L+POND,side=st.mode==='up'?top+st.dh:top-st.dh,ic=(GS-1)*(1-st.n);
+ return{K,A,i,q,Q,v,t:st.L/v,d,Re,psiTop:POND,psiBot:side,ic}}
+
+function dhMax(){return st.mode==='down'?Math.min(1.5,+(st.L+POND).toFixed(2)):1.5}
+
+function ui(){const mx=dhMax();$('dh').max=mx;if(st.dh>mx)st.dh=mx;
+ const r=calc(),vert=st.mode!=='h';
+ document.querySelectorAll('#mode button').forEach(b=>b.setAttribute('aria-checked',b.dataset.m===st.mode));
+ $('mnote').textContent=NOTES[st.mode];$('panel').classList.toggle('isv',vert);
+ $('mat').value=st.mat;$('k').value=st.k;$('n').value=st.n;$('dh').value=st.dh;
+ $('kv').innerHTML=sci(r.K)+' m/s';$('dhv').textContent=st.dh.toFixed(2)+' m';
+ $('Lv').textContent=st.L.toFixed(2)+' m';$('Dv').textContent=Math.round(st.D*100)+' cm';$('nv').textContent=st.n.toFixed(2);
+ $('Qv').innerHTML=fQ(r.Q);
+ $('calc').innerHTML=`Q = ${sci(r.K)} m/s × ${sci(r.A,2)} m² × ${st.dh.toFixed(2)} m / ${st.L.toFixed(2)} m = ${sci(r.Q)} m³/s`;
+ $('iv').textContent=(+r.i.toPrecision(3)).toString();$('qv').innerHTML=sci(r.q)+' m/s';
+ $('vv').innerHTML=sci(r.v)+' m/s';$('tv').innerHTML=fT(r.t);$('dv').innerHTML=fLen(r.d);$('rv').innerHTML=sci(r.Re);
+ $('pt').textContent=r.psiTop.toFixed(2)+' m';$('pb').textContent=r.psiBot.toFixed(2)+' m';$('ic').textContent=r.ic.toFixed(2);
+ const w=$('re');
+ if(r.Re>10){w.className='warn';w.textContent='Re > 10: flow is turning inertial or turbulent, so Darcy’s law will overestimate Q here.'}
+ else if(r.Re>1){w.className='warn';w.textContent='Re between 1 and 10: near the upper limit of Darcy’s law. Expect some deviation.'}
+ else{w.className='warn ok';w.textContent='Re < 1: slow laminar flow, well inside the range where Darcy’s law holds.'}
+ const qk=$('qk');qk.hidden=!vert;
+ if(st.mode==='up'){const quick=r.i>=r.ic;qk.className=quick?'warn':'warn ok';
+  qk.textContent=quick?`Quick condition: i = ${r.i.toFixed(2)} ≥ ${r.ic.toFixed(2)}. Upward seepage force beats the sand’s buoyant weight, so the grains lift and the bed boils.`
+   :`Upward seepage is lifting the grains, but i = ${r.i.toFixed(2)} is below the critical ${r.ic.toFixed(2)}, so the bed holds. Raise Δh to see it go quick.`}
+ else if(st.mode==='down'){qk.className='warn ok';
+  qk.textContent=`Downward flow pushes the grains together, so the bed is stable. Gravity drives part of the flow: elevation head falls ${st.L.toFixed(2)} m along the column.`}
+ return r}
+
+$('mode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.dataset.m===st.mode)return;st.mode=b.dataset.m;refit=true;queue()});
+$('mode').addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight'].includes(e.key))return;const ms=['h','down','up'];
+ st.mode=ms[(ms.indexOf(st.mode)+(e.key==='ArrowRight'?1:2))%3];refit=true;queue();setTimeout(()=>$('mode').querySelector(`[data-m="${st.mode}"]`).focus(),30)});
+$('mat').addEventListener('change',e=>{const m=MATS.find(x=>x.id===e.target.value);st.mat=m.id;if(m.k!==null){st.k=m.k;st.n=m.n}queue()});
+$('k').addEventListener('input',e=>{st.k=+e.target.value;st.mat='custom';queue()});
+$('dh').addEventListener('input',e=>{st.dh=+e.target.value;queue()});
+$('L').addEventListener('input',e=>{st.L=+e.target.value;queue()});
+$('D').addEventListener('input',e=>{st.D=+e.target.value/100;queue()});
+$('n').addEventListener('input',e=>{st.n=+e.target.value;queue()});
+
+let pending=false,refit=false;
+function queue(){if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;ui();build();fitView(!refit);refit=false})}
+
+const fig=$('fig'),cv=$('c');
+let ren=null;
+try{ren=window.THREE&&new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true})}catch(e){ren=null}
+let scene,cam,ctl,grp,parts,grains,pData=[],geo={},visSpeed=1,quick=false;
+const v3=window.THREE&&new THREE.Vector3();
+
+function fitView(keep){if(!cam)return;const{lo,hi,wide}=geo,ht=hi-lo,cy=(lo+hi)/2,tv=Math.tan(cam.fov*Math.PI/360);
+ const dist=Math.max(ht/2/tv,wide/2/(tv*cam.aspect))*1.12+2;
+ const dir=keep?cam.position.clone().sub(ctl.target).normalize():new THREE.Vector3(.42,.28,1).normalize();
+ ctl.target.set(0,cy,0);cam.position.copy(dir.multiplyScalar(dist)).add(ctl.target);ctl.update()}
+
+const glass=()=>new THREE.MeshStandardMaterial({color:0xcfe8ff,transparent:true,opacity:.14,roughness:.1,metalness:0,depthWrite:false,side:THREE.DoubleSide});
+const waterM=()=>new THREE.MeshStandardMaterial({color:0x2f8fd6,transparent:true,opacity:.5,roughness:.2,depthWrite:false});
+const steel=()=>new THREE.MeshStandardMaterial({color:0x7d8a96,metalness:.6,roughness:.3});
+function box(w,h,d,x,y,z,mat,edges){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);grp.add(m);
+ if(edges){const e=new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:0x8fb3cc}));e.position.copy(m.position);grp.add(e)}return m}
+function cyl(r,len,x,y,z,mat,horiz,open){const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,32,1,!!open),mat);if(horiz)m.rotation.z=Math.PI/2;m.position.set(x,y,z);grp.add(m);return m}
+function tank(x,bot,top,W,Dp,level){box(W,top-bot,Dp,x,(top+bot)/2,0,glass(),true);const wh=level-bot;if(wh>0)box(W*.97,wh,Dp*.97,x,bot+wh/2,0,waterM())}
+
+function build(){if(!ren)return;
+ if(grp){scene.remove(grp);grp.traverse(o=>{o.geometry&&o.geometry.dispose();o.material&&o.material.dispose()})}
+ grp=new THREE.Group();scene.add(grp);
+ const r=calc(),Ls=st.L*S,R=.35+st.D*1.6,vert=st.mode!=='h',W=1.3,Dp=2*R+.8;
+ // P maps column-local (u along axis from 0..Ls, a,b across) to world
+ const P=vert?(u,a,b)=>[a,u,b]:(u,a,b)=>[u-Ls/2,a,b];
+ let hA,hB,lo,hi,wide; // hA = head at u=0, hB = head at u=Ls
+ // column, water fill, end rings
+ if(vert){cyl(R,Ls,0,Ls/2,0,glass(),false,true);const cw=cyl(R*.97,Ls,0,Ls/2,0,waterM());cw.material.opacity=.28}
+ else{cyl(R,Ls,0,0,0,glass(),true,true);const cw=cyl(R*.97,Ls,0,0,0,waterM(),true);cw.material.opacity=.28}
+ [0,Ls].forEach(u=>{const ring=new THREE.Mesh(new THREE.TorusGeometry(R,.04,8,48),steel());const p=P(u,0,0);ring.position.set(...p);
+  if(vert)ring.rotation.x=Math.PI/2;else ring.rotation.y=Math.PI/2;grp.add(ring)});
+ if(!vert){
+  hA=(H2+st.dh)*S;hB=H2*S;const bot=-R-.35,top=hA+.5;
+  tank(-Ls/2-W/2,bot,top,W,Dp,hA);tank(Ls/2+W/2,bot,top,W,Dp,hB);
+  lo=bot;hi=top;wide=Ls+2*W;
+  box(Ls+2*W+1.2,.25,Dp+1.4,0,bot-.13,0,new THREE.MeshStandardMaterial({color:0x2c3e4f,roughness:.8}));
+  geo.lab={h1:[-Ls/2-W/2,hA+.35,0],h2:[Ls/2+W/2,hB+.35,0],dh:[0,(hA+hB)/2+.45,0],L:[0,-R-.2,R+.4],Q:[Ls/2+W*.5,bot+.35,R+.6],qt:'Q →',h1t:'h₁',h2t:'h₂'};
+ }else{
+  const topH=Ls+POND*S,side=st.mode==='up'?topH+st.dh*S:topH-st.dh*S;
+  hA=side;hB=topH;
+  // ponding tank on top of the column
+  const tw=2*R+.6,tTop=topH+.5;
+  tank(0,Ls,tTop,tw,tw,topH);
+  // bottom plenum and pipe to the side tank
+  const sx=R+1.1+W/2,py=-.2,pb=Math.min(side,0)-.6,ptop=Math.max(side,py)+.5;
+  cyl(R,.4,0,-.2,0,steel());
+  cyl(.12,sx-W/2,(sx-W/2)/2,py,0,steel(),true);
+  tank(sx,pb,ptop,W,Dp,side);
+  if(st.mode==='up'){cyl(.1,.8,tw/2+.4,topH-.05,0,steel(),true)} // overflow spout
+  lo=pb;hi=Math.max(tTop,ptop);wide=2*(sx+W/2)+1;
+  box(2*(sx+W/2)+1.6,.25,Dp+1.6,sx/2-.6,pb-.13,0,new THREE.MeshStandardMaterial({color:0x2c3e4f,roughness:.8}));
+  const down=st.mode==='down';
+  geo.lab={h1:down?[0,topH+.35,tw/2]:[sx,side+.35,0],h2:down?[sx,side+.35,0]:[0,topH+.35,tw/2],
+   dh:[sx+W/2+.45,(topH+side)/2,0],L:[R+.4,Ls*.4,0],Q:down?[R+.45,Ls*.8,0]:[0,tTop+.3,0],qt:down?'Q ↓':'Q ↑',h1t:'h₁',h2t:'h₂'};
+ }
+ geo.Ls=Ls;geo.lo=lo;geo.hi=hi;geo.wide=wide;geo.P=P;geo.R=R;
+ // grains: two outer layers, sized from Hazen d10 (log-mapped so clay stays visible)
+ const m=MATS.find(x=>x.id===st.mat),t=Math.max(0,Math.min(1,(Math.log10(r.d)+7)/5));
+ const gr=.05+.09*t,sp=gr*2.15,list=[];
+ for(let layer=0;layer<2;layer++){const rr=R*.95-gr-layer*sp;if(rr<gr)break;
+  const nTh=Math.max(6,Math.floor(2*Math.PI*rr/sp)),nX=Math.floor(Ls/sp);
+  for(let a=0;a<nTh;a++)for(let b=0;b<nX;b++){const th=(a+(b%2)*.5)/nTh*2*Math.PI+Math.random()*.08;
+   list.push(P(gr+b*sp+(Math.random()-.5)*gr*.4,Math.cos(th)*rr,Math.sin(th)*rr))}}
+ const cap=12000,keep=list.length>cap?list.filter(()=>Math.random()<cap/list.length):list;
+ grains=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(gr,1),new THREE.MeshStandardMaterial({roughness:.95}),keep.length);
+ const mx=new THREE.Matrix4(),c=new THREE.Color(),base=new THREE.Color(m.col);
+ keep.forEach((p,i)=>{const s=.75+Math.random()*.5;mx.makeScale(s,s*(.8+Math.random()*.3),s);mx.setPosition(p[0],p[1],p[2]);grains.setMatrixAt(i,mx);
+  c.copy(base).offsetHSL((Math.random()-.5)*.03,(Math.random()-.5)*.1,(Math.random()-.5)*.12);grains.setColorAt(i,c)});
+ grp.add(grains);
+ quick=st.mode==='up'&&r.i>=r.ic;
+ // piezometers: head falls linearly from hA (u=0) to hB (u=Ls)
+ const tubeTop=Math.max(hA,hB)+.35,marks=[];
+ for(let j=0;j<5;j++){const f=(j+.5)/5,u=f*Ls,hx=hA+(hB-hA)*f;
+  let x,y0;
+  if(vert){x=-R-.35-(4-j)*.28;y0=u;cyl(.035,-x-R+.02,(x-R)/2,u,0,steel(),true)}
+  else{x=-Ls/2+u;y0=R}
+  const tb=cyl(.07,tubeTop-y0,x,y0+(tubeTop-y0)/2,0,glass(),false,true);tb.material.opacity=.3;
+  if(hx>y0){const wl=hx-y0;cyl(.055,wl,x,y0+wl/2,0,new THREE.MeshStandardMaterial({color:0x2f8fd6,roughness:.3}))}
+  const pt=[x,Math.max(hx,y0),0];marks.push(new THREE.Vector3(...pt));
+  const mk=new THREE.Mesh(new THREE.SphereGeometry(.06,12,8),new THREE.MeshBasicMaterial({color:0xe8336d}));mk.position.set(...pt);grp.add(mk)}
+ // hydraulic grade line
+ const pts=vert?marks:[new THREE.Vector3(-Ls/2-W,hA,0),new THREE.Vector3(-Ls/2,hA,0),new THREE.Vector3(Ls/2,hB,0),new THREE.Vector3(Ls/2+W,hB,0)];
+ const hl=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineDashedMaterial({color:0xe8336d,dashSize:.18,gapSize:.1}));hl.computeLineDistances();grp.add(hl);
+ // particles
+ const N=420,pos=new Float32Array(N*3);pData=[];
+ for(let i=0;i<N;i++){pData.push({u:Math.random()*Ls,r:Math.sqrt(Math.random())*R*.9,th:Math.random()*6.283,ph:Math.random()*6.283,sp:.7+Math.random()*.6})}
+ const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(pos,3));
+ parts=new THREE.Points(pg,new THREE.PointsMaterial({color:0x7fe3ff,size:.09,transparent:true,opacity:.95,depthWrite:false}));grp.add(parts);
+ const tt=Math.max(0,Math.min(1,(Math.log10(r.v)+10)/9));visSpeed=.06+2.4*tt**1.6;
+ geo.dir=st.mode==='down'?-1:1;
+ $('speed').innerHTML=`Particles at seepage velocity, sped up ×${sci(visSpeed/(r.v*S),1)}`;
+ for(const k of['h1','h2'])$('l'+k).textContent=geo.lab[k+'t'];$('lQ').textContent=geo.lab.qt;
+}
+
+function tick(dt,T){if(!parts)return;const a=parts.geometry.attributes.position.array,{Ls,P,dir}=geo;
+ pData.forEach((p,i)=>{p.u+=dir*visSpeed*p.sp*dt;if(p.u>Ls)p.u-=Ls;if(p.u<0)p.u+=Ls;
+  const wob=.08*Math.sin(p.u*6+p.ph),q=P(p.u,Math.cos(p.th+wob)*p.r+wob*.3,Math.sin(p.th+wob)*p.r);
+  a[i*3]=q[0];a[i*3+1]=q[1];a[i*3+2]=q[2]});
+ parts.geometry.attributes.position.needsUpdate=true;
+ if(grains)grains.position.set(quick?(Math.random()-.5)*.03:0,quick?.06+Math.sin(T*9)*.03:0,quick?(Math.random()-.5)*.03:0)}
+
+function put(el,p){v3.set(p[0],p[1],p[2]).project(cam);const w=fig.clientWidth,h=fig.clientHeight;
+ if(v3.z>1){el.style.display='none';return}el.style.display='';el.style.left=(v3.x+1)/2*w+'px';el.style.top=(1-v3.y)/2*h+'px'}
+function labels(){const L=geo.lab;if(!L)return;put($('lh1'),L.h1);put($('lh2'),L.h2);put($('ldh'),L.dh);put($('lL'),L.L);put($('lQ'),L.Q)}
+
+ui();
+if(!ren){$('load').textContent='The 3D view could not start in this browser. The calculator still works.'}
+else{
+ $('load').remove();
+ ren.setPixelRatio(Math.min(devicePixelRatio,2));
+ scene=new THREE.Scene();
+ cam=new THREE.PerspectiveCamera(40,1,.1,200);
+ ctl=new THREE.OrbitControls(cam,cv);ctl.enableDamping=true;ctl.maxPolarAngle=Math.PI*.6;ctl.minDistance=3;ctl.maxDistance=80;
+ scene.add(new THREE.HemisphereLight(0xeaf4ff,0x40352a,.9));
+ const sun=new THREE.DirectionalLight(0xffffff,.8);sun.position.set(4,9,6);scene.add(sun);
+ const ro=new ResizeObserver(()=>{const w=fig.clientWidth,h=fig.clientHeight;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();if(geo.lab)fitView(true)});ro.observe(fig);
+ build();fitView(false);
+ $('reset').addEventListener('click',()=>fitView(false));
+ let last=performance.now();
+ (function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;tick(dt,now/1000);ctl.update();ren.render(scene,cam);labels();requestAnimationFrame(loop)})(last);
+}
+}
+</script>
+</body>
+</html>
