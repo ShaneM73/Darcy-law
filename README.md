@@ -2,12 +2,16 @@
 
 Two interactive 3D web apps for learning how groundwater moves through porous media.
 
+**▶ Live site: [shanem73.github.io/Darcy-law](https://shanem73.github.io/Darcy-law/)** · [Darcy's law in 3D](https://shanem73.github.io/Darcy-law/) · [What sets K?](https://shanem73.github.io/Darcy-law/k-explorer.html)
+
+Both apps share a navigation bar at the top, so you can switch between them.
+
 | App | File | What it shows |
 |---|---|---|
 | **Darcy's Law in 3D** | [`index.html`](index.html) | A rebuild of Henry Darcy's 1856 sand-column experiment. Tanks, piezometers and water particles respond as you change K, Δh, L, diameter and porosity. |
 | **What Sets K?** | [`k-explorer.html`](k-explorer.html) | Hydraulic conductivity from the grain up: a pore-scale cube of grains and a layered-aquifer view showing horizontal vs vertical K. |
 
-Each app is a single self-contained HTML file. Open it in any modern browser; it needs an internet connection to load three.js from a CDN. To host them, enable **GitHub Pages** for this repository (Settings → Pages → deploy from the `main` branch, root folder).
+Each app is a single self-contained HTML file. Open it in any modern browser; it needs an internet connection to load three.js from a CDN. They're hosted on GitHub Pages from the `main` branch.
 
 ## Darcy's Law in 3D (`index.html`)
 

@@ -25,6 +25,17 @@ sup,sub{font-size:.7em}
 </style>
 </head>
 <body>
+<style>
+.nav{background:#071d31;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:10px max(5vw,16px)}
+.nav b{color:#8fb3cc;font-size:13px;font-weight:600;margin-right:6px}
+.nav a{font-size:15px;font-weight:600;color:#d6e8f5;text-decoration:none;min-height:40px;display:inline-flex;align-items:center;padding:0 14px;border-radius:999px;border:1px solid #1f4566}
+.nav a:hover{background:#0f2f4c}
+.nav a[aria-current=page]{background:#2f8fd6;border-color:#2f8fd6;color:#fff}
+</style>
+<nav class="nav" aria-label="Groundwater apps"><b>Groundwater apps</b>
+  <a href="index.html">1 · Darcy's law in 3D</a>
+  <a href="k-explorer.html" aria-current="page">2 · What sets K?</a>
+</nav>
 
 <style>
 .top{background:var(--deep);color:#eaf4fb;padding-bottom:clamp(20px,3vw,36px)}
